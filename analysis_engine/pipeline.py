@@ -159,8 +159,18 @@ def analyze_sources(sources: dict, budget_tokens: int = 2000, entry_point_params
 
 def analyze_repo(root, budget_tokens: int = 2000, entry_point_params: bool = True,
                  entry_point_methods: bool = False, include_tests: bool = False) -> RepoAnalysis:
-    return analyze_project(Project.from_root(root), budget_tokens, entry_point_params, entry_point_methods,
-                           include_tests)
+    """Analyse a folder. `stats` also reports the time spent reading and parsing the files (load_seconds)
+    and the end-to-end time (total_seconds), which is what to compare with other tools."""
+    started = time.perf_counter()
+    project = Project.from_root(root)
+    load = time.perf_counter() - started
+    result = analyze_project(project, budget_tokens, entry_point_params, entry_point_methods, include_tests)
+    total = load + result.stats["seconds"]
+    result.stats["load_seconds"] = round(load, 3)
+    result.stats["total_seconds"] = round(total, 3)
+    loc = result.stats["lines_of_code"]
+    result.stats["total_seconds_per_1000_loc"] = round(total / (loc / 1000), 3) if loc else None
+    return result
 
 
 def write_outputs(result: RepoAnalysis, out_dir: str) -> list:
