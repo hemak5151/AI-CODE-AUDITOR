@@ -35,3 +35,6 @@ jobs:
           done
           docker compose logs
           exit 1
+      - name: Rule data files are in the backend image
+        run: |
+          docker compose exec -T backend sh -c 'ls analysis_engine/security/rule_data/*.yaml'
