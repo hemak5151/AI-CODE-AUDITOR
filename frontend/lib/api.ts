@@ -142,3 +142,41 @@ export async function getResults(): Promise<ResultsPayload> {
 }
 export const combinedPatchUrl = (jobId: string) =>
   `${base}/api/jobs/${jobId}/patch`;
+export type Validation = {
+  status: string;
+  accepted?: boolean;
+  tests_runnable?: boolean;
+  errors: string[];
+  sandbox?: {
+    status: string;
+    exit_code: number | null;
+    stdout: string;
+    stderr: string;
+    errors: string[];
+  } | null;
+};
+
+export async function validatePatch(
+  jobId: string,
+  findingId: string,
+  diff: string,
+): Promise<Validation> {
+  return parse<Validation>(
+    await fetch(
+      `${base}/api/jobs/${jobId}/findings/${encodeURIComponent(findingId)}/validate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ diff }),
+      },
+    ),
+  );
+}
+
+export async function getValidations(
+  jobId: string,
+): Promise<Record<string, Validation>> {
+  return parse<Record<string, Validation>>(
+    await fetch(`${base}/api/jobs/${jobId}/validations`),
+  );
+}

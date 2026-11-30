@@ -36,6 +36,10 @@ def _connect() -> sqlite3.Connection:
         "CREATE TABLE IF NOT EXISTS decisions ("
         "job_id TEXT, finding_id TEXT, decision TEXT, PRIMARY KEY (job_id, finding_id))"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS validations ("
+        "job_id TEXT, finding_id TEXT, data TEXT, PRIMARY KEY (job_id, finding_id))"
+    )
     return conn
 
 
@@ -103,3 +107,21 @@ def get_decisions(job_id: str) -> Dict[str, str]:
     with closing(_connect()) as conn:
         rows = conn.execute("SELECT finding_id, decision FROM decisions WHERE job_id=?", (job_id,)).fetchall()
     return {r["finding_id"]: r["decision"] for r in rows}
+
+
+def project_path(job_id: str) -> Path:
+    return data_dir() / "projects" / job_id
+
+
+def set_validation(job_id: str, finding_id: str, data: dict) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO validations (job_id, finding_id, data) VALUES (?, ?, ?)",
+            (job_id, finding_id, json.dumps(data)),
+        )
+
+
+def get_validations(job_id: str) -> Dict[str, dict]:
+    with closing(_connect()) as conn:
+        rows = conn.execute("SELECT finding_id, data FROM validations WHERE job_id=?", (job_id,)).fetchall()
+    return {r["finding_id"]: json.loads(r["data"]) for r in rows}

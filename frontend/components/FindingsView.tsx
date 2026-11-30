@@ -9,9 +9,11 @@ import {
   getDecisions,
   getFile,
   getPatch,
+  getValidations,
   setDecision,
+  validatePatch,
 } from "../lib/api";
-import type { Finding, Patch } from "../lib/api";
+import type { Finding, Patch, Validation } from "../lib/api";
 import DiffView from "./DiffView";
 
 const ORDER = ["critical", "high", "medium", "low", "info"];
@@ -34,11 +36,15 @@ function Detail({
   jobId,
   decision,
   onDecide,
+  validation,
+  onValidate,
 }: {
   f: Finding;
   jobId: string;
   decision?: string;
   onDecide: (d: "accepted" | "rejected") => void;
+  validation?: Validation;
+  onValidate: (diff: string) => void;
 }) {
   const [patch, setPatch] = useState<Patch | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
@@ -124,7 +130,13 @@ function Detail({
         <p>No patch available for this finding yet.</p>
       )}
       {open && patch && (
-        <DiffView patch={patch} decision={decision} onDecide={onDecide} />
+        <DiffView
+          patch={patch}
+          decision={decision}
+          onDecide={onDecide}
+          validation={validation}
+          onValidate={() => onValidate(patch.unified_diff ?? "")}
+        />
       )}
     </div>
   );
@@ -141,11 +153,17 @@ export default function FindingsView({
   const [cwe, setCwe] = useState("all");
   const [selected, setSelected] = useState<Finding | null>(null);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
+  const [validations, setValidations] = useState<Record<string, Validation>>(
+    {},
+  );
 
   useEffect(() => {
     getDecisions(jobId)
       .then(setDecisions)
       .catch(() => setDecisions({}));
+    getValidations(jobId)
+      .then(setValidations)
+      .catch(() => setValidations({}));
   }, [jobId]);
 
   async function decide(findingId: string, d: "accepted" | "rejected") {
@@ -154,6 +172,19 @@ export default function FindingsView({
       setDecisions((prev) => ({ ...prev, [findingId]: d }));
     } catch {
       /* the buttons simply do not change state if the save fails */
+    }
+  }
+
+  async function validate(findingId: string, diff: string) {
+    try {
+      const v = await validatePatch(jobId, findingId, diff);
+      setValidations((prev) => ({ ...prev, [findingId]: v }));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Validation failed";
+      setValidations((prev) => ({
+        ...prev,
+        [findingId]: { status: "error", errors: [msg] },
+      }));
     }
   }
 
@@ -247,9 +278,7 @@ export default function FindingsView({
             Download accepted patches
           </a>
         </div>
-        {shown.length === 0 && (
-          <p>No findings match. Only Python files are scanned for now.</p>
-        )}
+        {shown.length === 0 && <p>No findings match.</p>}
         {shown.map((f) => (
           <div
             key={f.finding_id}
@@ -281,6 +310,8 @@ export default function FindingsView({
           jobId={jobId}
           decision={decisions[selected.finding_id]}
           onDecide={(d) => decide(selected.finding_id, d)}
+          validation={validations[selected.finding_id]}
+          onValidate={(diff) => validate(selected.finding_id, diff)}
         />
       )}
     </>
