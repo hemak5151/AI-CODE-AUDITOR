@@ -11,6 +11,7 @@ All three use the same token budget, so differences come from the information, n
 """
 import argparse
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 from analysis_engine.baselines.common import SCOPE_CWES
@@ -62,7 +63,7 @@ def build_ablation_inputs(project: Project, budget_tokens: int = 2000) -> list:
         c3t["available"] = flow is not None
         c3t["kind"] = None if flow is None else ("entry-point parameter" if flow.entry_param else "untrusted source")
         items.append({
-            "item_id": target, "file": path, "function": qn or None, "language": project.file_map[path].language,
+            "item_id": target, "budget_tokens": budget_tokens, "file": path, "function": qn or None, "language": project.file_map[path].language,
             "start_line": info.start_line if info else None, "end_line": info.end_line if info else None,
             "c2": _entry(project, target, None, budget_tokens, C2_SECTIONS),
             "c3": _entry(project, target, None, budget_tokens, C3_SECTIONS), "c3_taint": c3t})
@@ -78,6 +79,21 @@ def summarize(items: list) -> dict:
             "items_with_callees": sum(1 for i in items if i["c3"]["callees"])}
 
 
+ESTIMATOR = "characters / 4, rounded up (analysis_engine.context.builder.estimate_tokens)"
+
+
+def write_ablation(items: list, out_path, budget: int, folder) -> dict:
+    """Write the JSONL (one record per benchmark item) and a sidecar `<name>.meta.json` that keeps the settings."""
+    out = Path(out_path)
+    out.write_text("".join(json.dumps(i) + "\n" for i in items), encoding="utf-8")
+    meta = {"budget_tokens": budget, "token_estimator": ESTIMATOR, "benchmark_root": str(folder),
+            "item_id_format": "relative/path/to/file.ext::Qualified.name   (or ::<module> for top-level code)",
+            "sections": {"c2": list(C2_SECTIONS), "c3": list(C3_SECTIONS), "c3_taint": list(ALL_SECTIONS)},
+            "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "summary": summarize(items)}
+    out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build C2/C3 ablation inputs")
     ap.add_argument("folder")
@@ -85,8 +101,8 @@ def main() -> None:
     ap.add_argument("--budget", type=int, default=2000)
     args = ap.parse_args()
     items = build_ablation_inputs(Project.from_root(Path(args.folder)), args.budget)
-    Path(args.out).write_text("".join(json.dumps(i) + "\n" for i in items), encoding="utf-8")
-    print(json.dumps(summarize(items), indent=2))
+    meta = write_ablation(items, args.out, args.budget, args.folder)
+    print(json.dumps(meta["summary"], indent=2))
 
 
 if __name__ == "__main__":
