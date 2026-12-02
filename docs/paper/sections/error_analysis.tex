@@ -1,0 +1,20 @@
+
+\subsection{Limitations of the Analysis Engine}
+
+The current analysis engine has several limitations that may affect detection accuracy and coverage.
+
+\begin{itemize}
+    \item \textbf{Limited type inference:} The engine does not perform full type inference, which can prevent resolution of dynamically determined function calls.
+
+    \item \textbf{Control-flow sensitivity:} Branches are merged during analysis. This may lead to false positives in checks involving allow-lists and path validation.
+
+    \item \textbf{Loop analysis:} Loops are analyzed using a single iteration rather than a complete fixed-point analysis of loop state.
+
+    \item \textbf{JavaScript extraction:} Functions defined through assignment are only partially extracted, which can reduce call-graph coverage.
+
+    \item \textbf{Language support:} Java is currently supported for parsing only; the full analysis pipeline is focused on Python and JavaScript.
+
+    \item \textbf{Manual specifications:} Sanitizer and sink specifications are maintained manually. Missing or incomplete specifications may affect vulnerability detection.
+\end{itemize}
+
+These limitations indicate areas for future improvement, including stronger type resolution, path-sensitive analysis, improved function extraction, and broader language support.
