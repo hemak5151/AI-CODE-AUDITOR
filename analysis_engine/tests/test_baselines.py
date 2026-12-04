@@ -1,7 +1,8 @@
 import json
 import os
 import shutil
-
+from pathlib import Path
+from types import SimpleNamespace
 import pytest
 
 from analysis_engine.baselines.bandit_runner import normalize_bandit
@@ -206,3 +207,450 @@ def test_a_tool_in_its_own_environment_gets_its_own_folder_first_on_path(monkeyp
     assert captured["env"]["PATH"].split(os.pathsep)[0] == str(exe.parent)
     run_command(["semgrep", "--version"])  # a bare command name leaves PATH alone
     assert captured["env"]["PATH"].split(os.pathsep)[0] != str(exe.parent)
+
+def test_semgrep_successful_scan_and_repeat(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    work = tmp_path / "work"
+    work.mkdir()
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    calls = []
+
+    monkeypatch.setattr(semgrep_runner, "find_tool", lambda name: ["semgrep"])
+    monkeypatch.setattr(semgrep_runner, "tool_version", lambda prefix: "1.2.3")
+
+    def fake_run_command(cmd):
+        calls.append(cmd)
+        output = Path(cmd[cmd.index("-o") + 1])
+        output.write_text(json.dumps({
+            "results": [],
+            "time": {"profiling_times": {
+                "config_time": 0.2,
+                "core_time": 0.5
+            }}
+        }), encoding="utf-8")
+        return 0, "", "", 1.0
+
+    monkeypatch.setattr(semgrep_runner, "run_command", fake_run_command)
+
+    result = semgrep_runner.run_semgrep(
+        tmp_path, work, rules, repeat=2
+    )
+
+    assert result["available"] is True
+    assert result["version"] == "1.2.3"
+    assert len(calls) == 2
+    assert len(result["runs"]) == 2
+    assert result["runs"][0]["seconds_rule_loading"] == 0.2
+    assert result["runs"][0]["seconds_scan"] == 0.5
+    assert result["findings"] == []
+
+
+def test_semgrep_scan_command_failure(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    work = tmp_path / "work"
+    work.mkdir()
+
+    monkeypatch.setattr(
+        semgrep_runner, "find_tool", lambda name: ["semgrep"]
+    )
+    monkeypatch.setattr(
+        semgrep_runner, "tool_version", lambda prefix: "1.2.3"
+    )
+    monkeypatch.setattr(
+        semgrep_runner, "run_command",
+        lambda cmd: (2, "", "simulated scan failure", 0.1)
+    )
+
+    result = semgrep_runner.run_semgrep(
+        tmp_path, work, tmp_path, repeat=1
+    )
+
+    assert result["available"] is True
+    assert result["returncode"] == 2
+    assert result["findings"] == []
+    assert any("simulated scan failure" in e for e in result["errors"])
+def test_git_returns_commit_hash(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    monkeypatch.setattr(
+        semgrep_runner.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stdout="abc123\n", stderr=""
+        )
+    )
+
+    result = semgrep_runner._git(["rev-parse", "HEAD"], tmp_path)
+    assert result == "abc123"
+
+
+def test_git_failure_raises_runtime_error(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    monkeypatch.setattr(
+        semgrep_runner.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=1, stdout="", stderr="git error"
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="git error"):
+        semgrep_runner._git(["rev-parse", "HEAD"], tmp_path)
+
+
+def test_fetch_semgrep_rules_uses_cached_commit(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    dest = tmp_path / "semgrep-rules"
+    (dest / ".git").mkdir(parents=True)
+
+    monkeypatch.setattr(
+        semgrep_runner, "_git", lambda args, cwd: "abc123"
+    )
+
+    result = semgrep_runner.fetch_semgrep_rules(
+        tmp_path, commit="abc123"
+    )
+
+    assert result == dest
+
+
+def test_fetch_semgrep_rules_downloads_and_checks_out_commit(
+    tmp_path, monkeypatch
+):
+    from analysis_engine.baselines import semgrep_runner
+
+    calls = []
+
+    def fake_git(args, cwd):
+        calls.append(args)
+
+        if args == ["init", "-q"]:
+            (cwd / ".git").mkdir()
+
+        if args == ["rev-parse", "HEAD"]:
+            return "abc123"
+
+        return ""
+
+    monkeypatch.setattr(semgrep_runner, "_git", fake_git)
+
+    result = semgrep_runner.fetch_semgrep_rules(
+        tmp_path, commit="abc123"
+    )
+
+    assert result == tmp_path / "semgrep-rules"
+    assert ["init", "-q"] in calls
+    assert any(args[0] == "fetch" for args in calls)
+    assert ["checkout", "-q", "FETCH_HEAD"] in calls
+
+
+def test_fetch_semgrep_rules_rejects_wrong_commit(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    def fake_git(args, cwd):
+        if args == ["init", "-q"]:
+            (cwd / ".git").mkdir()
+
+        if args == ["rev-parse", "HEAD"]:
+            return "wrong123"
+
+        return ""
+
+    monkeypatch.setattr(semgrep_runner, "_git", fake_git)
+
+    with pytest.raises(RuntimeError, match="expected abc123"):
+        semgrep_runner.fetch_semgrep_rules(
+            tmp_path, commit="abc123"
+        )
+
+
+def test_rules_commit_returns_none_on_git_error(tmp_path, monkeypatch):
+    from analysis_engine.baselines import semgrep_runner
+
+    def fake_git(args, cwd):
+        raise RuntimeError("git unavailable")
+
+    monkeypatch.setattr(semgrep_runner, "_git", fake_git)
+
+    assert semgrep_runner.rules_commit(tmp_path) is None
+def test_run_baselines_success_filters_cwes_and_writes_outputs(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    from analysis_engine.baselines import run as baseline_run
+
+    class FakeFinding:
+        def __init__(self, cwe, name):
+            self.cwe_id = cwe
+            self.file_path = "sample.py"
+            self.line_number = 5
+            self.source = "bandit"
+            self.finding_id = name
+
+        def model_dump(self, mode="json"):
+            return {
+                "cwe_id": self.cwe_id,
+                "file_path": self.file_path,
+                "line_number": self.line_number,
+                "source": self.source,
+                "finding_id": self.finding_id,
+            }
+
+    finding_89 = FakeFinding("CWE-89", "finding-89")
+    finding_78 = FakeFinding("CWE-78", "finding-78")
+
+    monkeypatch.setattr(
+        baseline_run,
+        "stage_files",
+        lambda root, stage: [
+            SimpleNamespace(path="sample.py", language="python", lines=10)
+        ],
+    )
+
+    monkeypatch.setattr(
+        baseline_run,
+        "run_bandit",
+        lambda stage, work, repeat: {
+            "available": True,
+            "version": "1.8",
+            "command": ["bandit"],
+            "returncode": 0,
+            "errors": [],
+            "runs": [{
+                "seconds_total": 1.0,
+                "seconds_scan": 0.8,
+                "seconds_rule_loading": None,
+            }],
+            "findings": [finding_89, finding_78],
+            "raw": None,
+        },
+    )
+
+    monkeypatch.setattr(
+        baseline_run,
+        "run_semgrep",
+        lambda *args: {
+            "available": True,
+            "version": "1.2",
+            "command": ["semgrep"],
+            "returncode": 0,
+            "errors": [],
+            "runs": [{
+                "seconds_total": 2.0,
+                "seconds_scan": 1.5,
+                "seconds_rule_loading": 0.2,
+            }],
+            "findings": [],
+            "raw": None,
+        },
+    )
+
+    monkeypatch.setattr(
+        baseline_run, "rules_commit", lambda rules: "abc123456789"
+    )
+    monkeypatch.setattr(baseline_run, "_repo_commit", lambda: None)
+
+    out = tmp_path / "output"
+
+    meta = baseline_run.run_baselines(
+        str(tmp_path),
+        str(out),
+        tools=("bandit", "semgrep"),
+        rules_dir=str(tmp_path / "rules"),
+        cwes=["CWE-89"],
+    )
+
+    assert meta["findings_total"] == 1
+    assert meta["filtered_to"] == ["CWE-89"]
+    assert meta["tools"]["bandit"]["available"] is True
+    assert meta["tools"]["semgrep"]["rules_commit"] == "abc123456789"
+    assert (out / "c1_findings.jsonl").exists()
+    assert (out / "baseline_meta.json").exists()
+    assert (out / "run_log.json").exists()
+
+    findings = [
+        json.loads(line)
+        for line in (out / "c1_findings.jsonl").read_text().splitlines()
+    ]
+    assert len(findings) == 1
+    assert findings[0]["cwe_id"] == "CWE-89"
+
+
+def test_run_baselines_handles_unavailable_tools(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from analysis_engine.baselines import run as baseline_run
+
+    monkeypatch.setattr(
+        baseline_run,
+        "stage_files",
+        lambda root, stage: [
+            SimpleNamespace(path="sample.py", language="python", lines=5)
+        ],
+    )
+
+    monkeypatch.setattr(
+        baseline_run,
+        "run_bandit",
+        lambda *args: {
+            "available": False,
+            "errors": ["Bandit not installed"],
+        },
+    )
+
+    def fail_fetch():
+        raise RuntimeError("Rules download failed")
+
+    monkeypatch.setattr(
+        baseline_run, "fetch_semgrep_rules", fail_fetch
+    )
+
+    out = tmp_path / "unavailable_output"
+
+    meta = baseline_run.run_baselines(
+        str(tmp_path),
+        str(out),
+        tools=("bandit", "semgrep"),
+    )
+
+    assert meta["tools"]["bandit"]["available"] is False
+    assert meta["tools"]["semgrep"]["available"] is False
+    assert "Bandit not installed" in meta["tools"]["bandit"]["errors"]
+    assert "Rules download failed" in meta["tools"]["semgrep"]["errors"]
+    assert meta["findings_total"] == 0
+    assert (out / "baseline_meta.json").exists()
+    assert (out / "run_log.json").exists()
+def test_run_baselines_zip_and_git_inputs_cleanup(tmp_path, monkeypatch):
+    from analysis_engine.baselines import run as baseline_run
+
+    extracted = tmp_path / "extracted"
+    cleaned = []
+
+    monkeypatch.setattr(baseline_run, "from_zip", lambda target: extracted)
+    monkeypatch.setattr(baseline_run, "from_git", lambda target: extracted)
+    monkeypatch.setattr(baseline_run, "cleanup", lambda path: cleaned.append(path))
+    monkeypatch.setattr(baseline_run, "stage_files", lambda root, stage: [])
+
+    for target in ("project.zip", "https://example.com/project.git"):
+        baseline_run.run_baselines(
+            target, str(tmp_path / "out"), tools=()
+        )
+
+    assert cleaned == [extracted, extracted]
+
+
+def test_run_baselines_copies_semgrep_raw_output(tmp_path, monkeypatch):
+    from analysis_engine.baselines import run as baseline_run
+
+    def fake_semgrep(stage, work, rules, rule_dirs, repeat, jobs):
+        (work / "semgrep_raw.json").write_text('{"results": []}')
+        return {
+            "available": True,
+            "version": "1.2.3",
+            "command": ["semgrep"],
+            "returncode": 0,
+            "errors": [],
+            "findings": [],
+            "runs": [{
+                "seconds_total": 1.0,
+                "seconds_scan": 0.5,
+                "seconds_rule_loading": 0.5,
+            }],
+            "raw": "semgrep_raw.json",
+        }
+
+    monkeypatch.setattr(baseline_run, "stage_files", lambda root, stage: [])
+    monkeypatch.setattr(baseline_run, "run_semgrep", fake_semgrep)
+    monkeypatch.setattr(baseline_run, "rules_commit", lambda rules: "abc123")
+    monkeypatch.setattr(baseline_run, "_repo_commit", lambda: None)
+
+    out = tmp_path / "out"
+    baseline_run.run_baselines(
+        str(tmp_path), str(out),
+        tools=("semgrep",),
+        rules_dir=str(tmp_path / "rules"),
+    )
+
+    assert (out / "semgrep_raw.json").read_text() == '{"results": []}'
+
+
+def test_tool_summary_zero_loc_returns_none_for_per_loc_metrics():
+    from analysis_engine.baselines.run import _tool_summary
+
+    result = {
+        "version": "1.2.3",
+        "command": ["bandit"],
+        "returncode": 0,
+        "errors": [],
+        "findings": [],
+        "runs": [{
+            "seconds_total": 2.0,
+            "seconds_scan": 1.0,
+            "seconds_rule_loading": 1.0,
+        }],
+    }
+
+    summary = _tool_summary(result, loc=0, files=0, in_scope=0)
+
+    assert summary["available"] is True
+    assert summary["seconds_per_1000_loc_total"] is None
+    assert summary["seconds_per_1000_loc_scan"] is None
+
+
+def test_main_parses_arguments_and_prints_summary(monkeypatch, capsys):
+    import sys
+    from analysis_engine.baselines import run as baseline_run
+
+    captured = {}
+
+    def fake_run(*args):
+        captured["args"] = args
+        return {
+            "files": ["sample.py"],
+            "lines_by_language": {"python": 10, "javascript": 0},
+            "tools": {
+                "bandit": {
+                    "available": False,
+                    "errors": ["Bandit unavailable"],
+                },
+                "semgrep": {
+                    "available": True,
+                    "version": "1.2.3",
+                    "findings_total": 2,
+                    "findings_in_scope": 1,
+                    "median_seconds_total": 1.0,
+                    "median_seconds_rule_loading": 0.2,
+                    "median_seconds_scan": 0.8,
+                    "seconds_per_1000_loc_scan": 80.0,
+                    "errors": ["Sample warning"],
+                },
+            },
+        }
+
+    monkeypatch.setattr(baseline_run, "run_baselines", fake_run)
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "baselines", "samples",
+            "--out", "test_out",
+            "--tools", "bandit,,semgrep",
+            "--cwes", "89,78",
+        ],
+    )
+
+    baseline_run.main()
+
+    output = capsys.readouterr().out
+    assert captured["args"][0] == "samples"
+    assert captured["args"][1] == "test_out"
+    assert captured["args"][2] == ("bandit", "semgrep")
+    assert captured["args"][-1] == ["CWE-89", "CWE-78"]
+    assert "NOT RUN" in output
+    assert "Sample warning" in output
+    assert "Written to test_out/" in output
+
+
