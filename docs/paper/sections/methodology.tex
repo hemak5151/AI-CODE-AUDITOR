@@ -1,1 +1,30 @@
-% TODO: Content to be added by the assigned section owner.
+\section{Agentic Code Repair Methodology}
+\label{sec:member3-methodology}
+
+\subsection{Overview}
+The Member~3 component implements the agentic code-repair stage of AI-Code-Auditor. It receives a finding and the associated source context from the upstream analysis pipeline, performs structured assessment and guideline checking, proposes a source-level correction, and validates the resulting patch before it can be accepted. The workflow is orchestrated as a directed state graph using LangGraph. Its execution can operate in static-validation mode or, when a Docker sandbox runner and command are supplied, in staged sandbox-validation mode.
+
+\subsection{Agent Roles and Orchestration}
+The workflow comprises four cooperating agents:
+\begin{enumerate}
+    \item \textbf{Detector:} re-examines the supplied code and finding, producing a structured assessment including severity, confidence, explanation, evidence, and remediation information. The workflow uses this assessment to update the finding passed to subsequent stages.
+    \item \textbf{Guideline Checker:} evaluates the updated finding against the supplied guideline context and returns a structured compliance assessment.
+    \item \textbf{Refactor Agent:} requests a complete revised source draft from the language model. The system constructs a unified diff locally by comparing the original source with the revised source, rather than relying on the model to generate patch headers.
+    \item \textbf{Critic:} reviews the proposed patch in relation to the finding and source context. Its structured decision determines whether the patch is accepted or returned for another repair attempt.
+\end{enumerate}
+The workflow executes the Detector and Guideline Checker before optional patch generation. When patch generation is enabled, the Refactor Agent is followed by patch validation and, if validation succeeds, Critic review.
+
+\subsection{Language-Model Provider}
+The agent components use a common provider interface. The repository includes an Ollama-backed provider, with \texttt{qwen2.5-coder:7b} as the default model; the model can be overridden using the \texttt{AI\_CODE\_AUDITOR\_MODEL} environment variable. The workflow also supports provider injection, allowing deterministic test doubles to be used in automated tests without requiring live model inference. Structured agent responses are validated against Pydantic schemas. Invalid structured output can be retried, and unrecoverable schema errors are surfaced rather than treated as valid assessments.
+
+\subsection{Patch Construction and Validation}
+The Refactor Agent returns a revised source draft and a short description. A unified diff is generated locally from the original and revised source. The patch validator checks that the diff is non-empty and well-formed, that its file paths match the expected target, and that the patch can be applied. It also checks Python syntax after applying the patch in a temporary directory. Unsafe paths, including absolute paths and path-traversal components, are rejected. Validation is therefore deterministic and separate from the language model's assessment.
+
+\subsection{Staging and Sandbox Execution}
+For sandbox-enabled execution, the patch is applied to a disposable staged project copy, preserving the original project. The Docker runner executes the supplied command in a restricted container. The implementation supports resource limits for memory, CPU, process count, and execution time; disables networking; drops Linux capabilities; enables \texttt{no-new-privileges}; uses a read-only container root filesystem; and mounts the staged workspace read-only. The default runner configuration is 512\,MB memory, one CPU, 64 processes, and a 30-second timeout. If no sandbox runner is supplied, the workflow performs static patch validation without Docker execution. A successful static validation alone is not described as a successful sandbox run.
+
+\subsection{Bounded Self-Repair}
+A failed patch validation, sandbox execution, or Critic review is converted into textual feedback for the Refactor Agent. The workflow routes the feedback back to patch generation and repeats validation and review. The maximum number of \emph{additional} repair attempts is three, in addition to the initial patch attempt. The loop terminates when the Critic approves a patch or the configured repair limit is exhausted. This bound prevents unbounded retries and makes the repair process reproducible.
+
+\subsection{Run Logging}
+Model-call logs record the model identifier, prompt version, token count, latency, and timestamp. The workflow identifies the prompt versions as \texttt{detector-v1}, \texttt{guideline-checker-v1}, \texttt{refactor-v2}, and \texttt{critic-v2}. Repair-attempt logs record the attempt number, outcome, timestamp, and feedback details. These records support debugging and subsequent experimental analysis.
