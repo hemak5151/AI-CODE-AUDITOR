@@ -1,0 +1,25 @@
+\section{Member 3 Experimental Results}
+\label{sec:member3-results}
+
+\subsection{Automated Reliability Tests}
+The Member~3 implementation was exercised through automated tests covering agent ordering, structured-output validation and retry behaviour, patch construction and validation, path-safety checks, project staging, Critic decisions, bounded repair routing, and run logging. The latest reported local regression run completed with 49 tests passing and 2 Docker-dependent tests deselected. Docker-specific checks are exercised separately by the repository's Docker GitHub Actions workflow. The local result should therefore be interpreted as evidence for the non-Docker test suite, not as a claim that Docker execution was performed locally.
+
+\subsection{Preliminary Local Model Comparison}
+A preliminary local benchmark compared \texttt{qwen2.5-coder:7b} and \texttt{qwen2.5-coder:0.5b} through the Ollama provider. The recorded measurements are shown in Table~\ref{tab:member3-model-benchmark}. The smaller model had lower measured latency on most individual runs in this environment. However, on the single vulnerability-detection example, the 7B model identified the SQL injection issue in both runs, whereas the 0.5B model returned \texttt{vulnerability=false} in both runs despite mentioning unsafe SQL construction in its rationale. Patch-generation outputs were mixed for both models.
+
+These results are preliminary: the benchmark used one prompt per task and two measured repetitions per model and task. Output quality was reviewed manually. The results do not support broad claims about precision, recall, F1, or general model superiority; they indicate a speed--quality trade-off worth evaluating on a larger labelled benchmark.
+
+\subsection{Repair-Depth Control-Flow Experiment}
+A deterministic fake provider was used to test repair-loop behaviour at maximum additional repair depths of zero through three. Table~\ref{tab:member3-repair-depth} reports the stored experiment results. The number of Refactor and Critic calls increased with the configured repair depth, and the recorded run at depth three was accepted after three additional repair attempts. The depth-zero, depth-one, and depth-two runs were not accepted.
+
+This experiment validates bounded retry control flow under deterministic simulated responses. It does \emph{not} measure real Qwen repair quality, nor should its latency values be interpreted as model-inference latency. A real-model repair-depth experiment remains separate from this control-flow test.
+
+\subsection{Context Ablation Status}
+The C2/C3/C3-taint context ablation is not reported here as a completed experiment. The upstream context package handoff defines the three variants and a stable \texttt{item\_id}, but the benchmark-aligned input and evaluation-harness run must be completed before quantitative ablation results can be stated.
+
+\subsection{Summary}
+The available evidence demonstrates that the agent workflow, patch-validation mechanisms, bounded repair routing, and logging are covered by automated tests. The preliminary Ollama comparison provides limited task-level latency and qualitative observations, while the deterministic repair-depth experiment verifies retry behaviour. Larger benchmark evaluation, context ablation, and real-model repair-depth measurements are required before making stronger claims about repair effectiveness.
+
+
+% Supporting quantitative tables
+\input{member3_experiment_tables}

@@ -1,0 +1,26 @@
+
+\subsection{Static-Analysis Baselines}
+
+The first configuration (C1) uses static-analysis tools as the baseline.
+Semgrep and Bandit were executed against the same staged source files.
+
+The preliminary development-set results are shown in Table~\ref{tab:development-baselines}. This development set consists of 68 hand-written cases and is not an independent benchmark. Therefore, these results should be interpreted as preliminary engineering measurements rather than evidence of general superiority.
+
+\begin{table}[ht]
+\centering
+\caption{Preliminary development-set results under strict CWE matching.}
+\label{tab:development-baselines}
+\begin{tabular}{lrrrrrr}
+\toprule
+System & TP & FP & FN & TN & Precision & Recall \\
+\midrule
+Analysis engine & 36 & 2 & 1 & 29 & 0.95 & 0.97 \\
+Semgrep & 29 & 9 & 8 & 22 & 0.76 & 0.78 \\
+Bandit & 15 & 11 & 22 & 20 & 0.58 & 0.41 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The corresponding F1 scores were 0.96 for the analysis engine, 0.77 for Semgrep, and 0.48 for Bandit.
+
+These measurements are limited to the author-created development set. Independent benchmark evaluation is required before drawing broader conclusions.
