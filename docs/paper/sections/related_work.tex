@@ -1,1 +1,111 @@
-% TODO: Content to be added by the assigned section owner.
+% TODO: Content to be added by the assigned section owner.\section{Related Work}
+\label{sec:related-work}
+
+Our system draws on four lines of work: static application security testing,
+learning-based vulnerability detection, language-model-based vulnerability
+repair, and retrieval- and feedback-driven use of language models. For each we
+state what it provides and what it leaves open, and we then position our
+approach.
+
+\subsection{Static Application Security Testing}
+\label{sec:rw-static}
+
+Static analysis for security has a long history~\cite{chess2004static}. Modern
+tools differ in depth. CodeQL compiles a program into a relational database and
+expresses vulnerabilities as declarative queries, which makes data-flow and
+taint properties directly queryable~\cite{avgustinov2016ql,codeql}. Code
+property graphs combine syntax, control flow and data flow in one representation
+for vulnerability discovery~\cite{yamaguchi2014cpg}. Lightweight tools such as
+Semgrep~\cite{semgrep} and language-specific checkers such as
+Bandit~\cite{bandit} trade depth for speed and easy rule authoring, and
+SonarQube bundles security rules with code-quality gates~\cite{sonarqube}.
+
+These tools are deterministic, fast and auditable, so we use Semgrep and Bandit
+as our rule-based baseline (C1). Their limits are also well known. Coverage is
+bounded by what rule authors anticipated, and developers report that
+false positives and unclear warnings reduce adoption~\cite{johnson2013why}.
+Reports typically describe a problem but do not propose a fix. Our pipeline
+keeps a deterministic stage (parsing, call and dependency graphs, and taint
+rules over Python and JavaScript), but uses its output as structured context
+for a language model instead of as the final verdict. This lets us measure what
+that context adds by comparing C2 (raw code) with C3 (code plus structural
+context).
+
+\subsection{Learning-Based Vulnerability Detection}
+\label{sec:rw-detection}
+
+Learning-based detectors infer vulnerability patterns from labelled code,
+from early token- and slice-based models~\cite{li2018vuldeepecker} to
+graph-based and transformer-based approaches~\cite{zhou2019devign,fu2022linevul}.
+Reported performance depends strongly on the data. Studies under more realistic
+conditions report markedly weaker results than early benchmarks
+suggested~\cite{chakraborty2021deep}, and PrimeVul argues that label noise and
+duplicated code between training and test sets inflate earlier
+results~\cite{ding2025primevul}.
+
+Commonly used resources include Big-Vul~\cite{fan2020bigvul},
+CVEfixes~\cite{bhandari2021cvefixes}, Vul4J for reproducible Java
+vulnerabilities~\cite{bui2022vul4j}, SecurityEval for code-generation
+prompts~\cite{siddiq2022securityeval} and the Juliet suite~\cite{juliet}.
+Because of these concerns we evaluate on a fixed, curated subset, spot-check
+labels, document exclusions, and restrict our claims to the CWE categories we
+test directly rather than claiming general vulnerability detection
+(Section~\ref{sec:setup}).
+
+\subsection{Language Models for Vulnerability Repair}
+\label{sec:rw-repair}
+
+Neural repair began with sequence models trained on vulnerability-fixing
+commits~\cite{chen2022neural,fu2022vulrepair}. Large pre-trained models can fix
+bugs without task-specific training~\cite{xia2023automated}, and zero-shot
+experiments with code models on security bugs show that they fix some
+scenarios but not reliably all of them~\cite{pearce2023zeroshot}. Code
+assistants can also introduce vulnerabilities~\cite{pearce2022asleep}, so
+generated fixes should be checked rather than trusted. Commercial systems such
+as GitHub Copilot Autofix propose fixes for code scanning
+alerts~\cite{copilotautofix}.
+
+A recurring weakness in evaluating repair is treating a patch that parses, or
+resembles a reference diff, as correct. A patch can be syntactically valid yet
+fail the project's tests or leave the vulnerability in place. We therefore
+report syntax validity, test-pass rate and true-fix rate separately, and never
+validity alone. We also execute candidate patches only inside a
+network-isolated, resource-limited sandbox, because model output is untrusted
+code.
+
+\subsection{Retrieval and Feedback-Driven Language Models}
+\label{sec:rw-agents}
+
+Retrieval-augmented generation conditions a model on documents fetched at
+inference time~\cite{lewis2020rag}. For security this allows project-specific
+guidelines and standard references, such as the OWASP cheat
+sheets~\cite{owaspcheatsheets} and CWE descriptions~\cite{cwe}, to inform a
+finding or fix without retraining the model. We evaluate retrieval on its own
+(Section~\ref{sec:results}) so that retrieval quality is not confused with
+generation quality.
+
+Feedback loops are a second ingredient. Self-Refine has a model critique and
+revise its own output~\cite{madaan2023selfrefine}, Reflexion keeps verbal
+feedback from earlier attempts~\cite{shinn2023reflexion}, and ReAct interleaves
+reasoning with tool use~\cite{yao2023react}. For code, execution results give a
+more objective signal than self-critique, since tests can fail a patch. Our
+repair loop feeds validation and test errors back to the model for a bounded
+number of attempts. Open-weight code models such as
+Qwen2.5-Coder~\cite{hui2024qwen25coder} make it practical to run the whole
+pipeline locally, which matters when the analysed code is confidential. Recent
+work also combines language models with static analysis for vulnerability
+detection~\cite{li2025iris}, which is close in spirit to our use of structural
+context.
+
+\subsection{Positioning}
+\label{sec:rw-positioning}
+
+In contrast to the work above, our system (i) combines AST and call-graph
+context, taint analysis, project-specific retrieval and a verify-and-repair
+loop in one pipeline with a swappable local model; (ii) validates generated
+patches by running them in a sandbox and reports true-fix rate separately from
+syntactic validity; (iii) isolates each component's contribution through five
+configurations (C1--C5); and (iv) exposes the results through a web interface
+with SARIF and PDF export for integration into existing workflows.
+% TODO: add a claim about releasing the evaluation toolkit once Member 2
+% confirms what can be released under the dataset licences.
