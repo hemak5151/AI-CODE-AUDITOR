@@ -1,43 +1,42 @@
-% DRAFT: placeholders marked [RESULT: ...] wait on logged numbers
-\section{Conclusion and Future Work}
+
+\section{Conclusion}
 \label{sec:conclusion}
 
-We presented a hybrid pipeline for detecting and repairing security
-vulnerabilities. It combines deterministic program analysis (parsing, call and
-dependency graphs, and taint rules), project-specific retrieval, and a language
-model with a bounded verify-and-repair loop. It is packaged with a web
-interface for upload, review, patch validation and export in SARIF and PDF
-formats. The pipeline runs locally with a swappable model, and candidate
-patches are executed only in a network-isolated, resource-limited sandbox.
+This paper presented AI-Code-Auditor, a security analysis and code-repair
+workflow that combines static program analysis, retrieval of security
+guidance, structured language-model agents, and deterministic patch
+validation. The system is designed to separate the identification of
+potential security issues from the generation and validation of proposed
+corrections.
 
-\paragraph{What the evidence shows.}
-Our retrieval stage reached Recall@3 of 100\% and an MRR of 0.9643 on 70
-hand-written queries. These are retrieval metrics only and do not establish
-end-to-end detection or repair quality. A preliminary comparison of two
-Qwen2.5-Coder model sizes (7B and 0.5B) used real inference
-[RESULT: one-sentence summary with run IDs]. The repair-depth experiment used a
-deterministic stand-in provider, so it validates the mechanics of the bounded
-loop and says nothing about model quality.
-[RESULT: summary of the C1--C5 ablation, stating which components changed F1
-and true-fix rate and by how much, with confidence intervals.]
-% Replace placeholders only with numbers from logged runs.
+The retrieval component was evaluated using 70 queries and achieved
+100\% Recall@3 and an MRR of 0.9643. These measurements describe the
+retrieval component on the evaluated query set and should not be
+interpreted as end-to-end vulnerability detection or repair accuracy.
+The repair workflow was also evaluated using a deterministic
+fake-provider experiment across repair depths from zero to three
+additional attempts. This experiment verified the bounded control flow
+and retry behavior, rather than the effectiveness of real-model repairs.
 
-\paragraph{Limitations.}
-Our conclusions are limited in four ways. First, claims cover only the CWE
-categories we tested, on a curated subset that may contain residual label
-noise. Second, security findings are currently produced for Python and
-JavaScript; Java is parsed but not yet scanned, and the analysis engine has
-further documented limitations (Section~\ref{sec:error-analysis}).. Third, sandboxed test execution
-cannot run projects whose third-party dependencies are missing from the offline
-sandbox image, so some patches can only be checked statically. Fourth, the
-interface was exercised on example projects, and the human study with three
-raters [RESULT: status] covers a small sample.
+The implementation includes structured agent responses, locally
+constructed unified diffs, deterministic patch validation, and optional
+Docker-based sandbox execution. The sandbox configuration provides
+resource limits and restrictions on networking, filesystem access, and
+container privileges. These mechanisms provide a controlled workflow
+for examining proposed changes before acceptance.
 
-\paragraph{Future work.}
-We see five directions: extending scanning and taint analysis to more
-languages; supporting dependency-aware sandbox images so more projects can run
-their own tests; widening CWE coverage and the benchmark; repeating the
-repair-depth study with real inference and larger local models; and studying
-how developers use the review, validation and accept/reject workflow in
-practice.
-% TODO: add the repository link and release statement.
+Several limitations remain. The current evaluation does not establish
+general performance across independent security benchmarks. The
+planned C2, C3, and C3-taint context-ablation experiments and
+real-model repair-quality measurements have not yet been completed.
+The analysis capabilities are also limited by the supported languages
+and implemented detection rules. Consequently, the reported component
+results should be interpreted within their respective evaluation
+settings.
+
+Future work will include broader benchmark evaluation, completion of
+the context-ablation experiments, measurement of real-model repair
+quality, and expansion of language and vulnerability coverage.
+Further evaluation of sandbox execution and developer-facing workflows
+will also be necessary to assess the system in practical software
+development settings.

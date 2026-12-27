@@ -1,1 +1,188 @@
-% TODO: Content to be added by the assigned section owner.
+
+\section{System Overview}
+\label{sec:system-overview}
+
+The proposed system is organized as a multi-stage pipeline that combines
+source-code ingestion, structural analysis, security analysis,
+context construction, retrieval-augmented guidance, and
+agent-assisted repair and validation. Each stage contributes
+information that can be used by subsequent stages to improve the
+interpretability and reliability of the overall analysis.
+
+\subsection{Source-Code Ingestion}
+
+The system accepts software projects through supported input mechanisms,
+including project directories, ZIP archives, and Git-based sources.
+The ingestion stage prepares the source files for analysis while
+preserving their relative paths and project structure. This allows
+analysis components to associate findings with their original files
+and locations.
+
+\subsection{Parsing and Structural Analysis}
+
+The parsing stage processes supported source files and extracts
+program structure using syntax-tree representations. The extracted
+information includes functions, classes, imports, and relevant
+relationships between program elements.
+
+AST-based analysis provides a structured representation of source
+code rather than relying exclusively on textual matching. The system
+also constructs call-graph and module-dependency information to
+represent relationships between functions and files. Python and
+JavaScript are included in the analysis workflow, while Java support
+is limited to parsing in the current implementation.
+
+\subsection{Security and Taint Analysis}
+
+The security-analysis stage identifies potentially unsafe operations
+and security-relevant code patterns. In addition to local findings,
+the taint-analysis component tracks the flow of potentially untrusted
+data from configured sources towards sensitive sinks.
+
+The analysis considers configured sanitizers and function summaries
+to reason about data-flow paths. Function summaries are propagated
+through the analysis until a fixed point is reached. This information
+helps determine whether potentially untrusted input can reach a
+sensitive operation without adequate sanitization.
+
+Detected findings are associated with evidence and vulnerability
+information. The resulting analysis provides a basis for generating
+explanations and contextual information for downstream components.
+
+\subsection{Context Construction}
+
+The context-construction stage prepares a bounded representation of
+the relevant source code for downstream language-model processing.
+Instead of supplying only the vulnerable function, the context
+package can include the target function, its callers and callees,
+imports, and available taint-path evidence.
+
+A configurable token budget controls the amount of information
+included in each context package. This is intended to balance
+contextual relevance with the input constraints of language-model
+components. The system also supports generating different context
+variants for comparative evaluation.
+
+\subsection{Retrieval-Augmented Security Guidance}
+
+The retrieval component uses a security-guidance knowledge base
+containing information about common insecure coding practices and
+safer alternatives. It retrieves relevant guidance based on the
+detected vulnerability category.
+
+For selected vulnerability categories, the retrieved content is
+added to the finding explanation. This provides additional
+remediation-oriented information alongside the evidence produced
+by static and taint analysis. The retrieval component is designed
+to complement program analysis rather than replace it.
+
+\subsection{Agent-Assisted Repair and Validation}
+
+The repair stage uses the vulnerability findings and available code
+context to support language-model-based patch generation. Candidate
+changes are then passed to validation components to assess whether
+the proposed modifications satisfy the required checks.
+
+The broader workflow incorporates iterative review and repair
+capabilities. Its purpose is to reduce the risk of accepting
+patches that merely remove a detected pattern while introducing
+new errors or leaving the underlying security weakness unresolved.
+
+\subsection{Overall Data Flow}
+
+The major stages of the system can be summarized as follows:
+
+\begin{enumerate}
+    \item Source projects are ingested and their files are prepared
+    for analysis.
+    \item Source files are parsed to extract syntax and program
+    structure.
+    \item Structural and security analyses identify findings,
+    dependencies, and relevant data-flow paths.
+    \item Context construction packages the relevant code and
+    analysis evidence within a configurable token budget.
+    \item The retrieval component supplies relevant security
+    guidance for supported findings.
+    \item Agent-assisted components use the findings and context
+    to generate candidate repairs and perform validation.
+\end{enumerate}
+
+This modular organization allows the system configurations to be
+evaluated incrementally. Static analysis, structural context,
+retrieval, and repair verification can be examined as distinct
+contributions to the overall workflow.
+
+\subsection{System Architecture}
+
+Figure~\ref{fig:system-architecture} illustrates the major
+components and data flow of the proposed system.
+
+\begin{figure}[ht]
+\centering
+\resizebox{0.85\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.65cm,
+    block/.style={
+        rectangle,
+        rounded corners,
+        draw=black,
+        thick,
+        fill=blue!8,
+        text width=9cm,
+        minimum height=0.85cm,
+        align=center,
+        font=\small
+    },
+    arrow/.style={
+        -{Stealth[length=3mm]},
+        thick
+    }
+]
+
+\node[block] (input) {
+    \textbf{Source Code Ingestion}\\
+    Directory, ZIP Archive, Git
+};
+
+\node[block, below=of input] (parse) {
+    \textbf{Parsing and Structural Analysis}\\
+    AST, Functions, Classes, Imports, Call Graph
+};
+
+\node[block, below=of parse] (security) {
+    \textbf{Security and Taint Analysis}\\
+    Vulnerability Detection, Sources, Sinks, Sanitizers
+};
+
+\node[block, below=of security] (context) {
+    \textbf{Context Construction}\\
+    Target Function, Callers, Callees, Imports, Token Budget
+};
+
+\node[block, below=of context] (rag) {
+    \textbf{Retrieval-Augmented Security Guidance}\\
+    Retrieve and Attach Relevant Security Recommendations
+};
+
+\node[block, below=of rag] (repair) {
+    \textbf{Agent-Assisted Repair and Validation}\\
+    Candidate Patch Generation, Review, Validation
+};
+
+\node[block, below=of repair] (output) {
+    \textbf{Analysis Findings and Validated Changes}
+};
+
+\draw[arrow] (input) -- (parse);
+\draw[arrow] (parse) -- (security);
+\draw[arrow] (security) -- (context);
+\draw[arrow] (context) -- (rag);
+\draw[arrow] (rag) -- (repair);
+\draw[arrow] (repair) -- (output);
+
+\end{tikzpicture}%
+}
+\caption{Architecture and processing flow of the proposed
+AI-powered code refactoring and security compliance auditor.}
+\label{fig:system-architecture}
+\end{figure}

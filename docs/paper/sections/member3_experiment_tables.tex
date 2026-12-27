@@ -1,0 +1,33 @@
+% Supporting Member 3 experiment tables.
+% This file is intended to be included from results.tex using:
+% \input{sections/member3_experiment_tables}
+
+\begin{table}[t]
+\centering
+\caption{Deterministic repair-depth control-flow experiment.}
+\label{tab:member3-repair-depth}
+\begin{tabular}{rrrrrl}
+\hline
+\textbf{Depth} & \textbf{Additional attempts} & \textbf{Refactor calls} & \textbf{Critic calls} & \textbf{Latency (ms)} & \textbf{Accepted} \\
+\hline
+0 & 0 & 1 & 1 & 247.047 & No \\
+1 & 1 & 2 & 2 & 388.066 & No \\
+2 & 2 & 3 & 3 & 578.189 & No \\
+3 & 3 & 4 & 4 & 787.616 & Yes \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Agentic repair test coverage summary based on the reported local regression run.}
+\label{tab:member3-test-summary}
+\begin{tabular}{lr}
+\hline
+\textbf{Test outcome} & \textbf{Count} \\
+\hline
+Passed & 49 \\
+Deselected (Docker-dependent local tests) & 2 \\
+\hline
+\end{tabular}
+\end{table}
