@@ -1,1 +1,42 @@
-% TODO: Content to be added by the assigned section owner.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper presented AI-Code-Auditor, a security analysis and code-repair
+workflow that combines static program analysis, retrieval of security
+guidance, structured language-model agents, and deterministic patch
+validation. The system is designed to separate the identification of
+potential security issues from the generation and validation of proposed
+corrections.
+
+The retrieval component was evaluated using 70 queries and achieved
+100\% Recall@3 and an MRR of 0.9643. These measurements describe the
+retrieval component on the evaluated query set and should not be
+interpreted as end-to-end vulnerability detection or repair accuracy.
+The repair workflow was also evaluated using a deterministic
+fake-provider experiment across repair depths from zero to three
+additional attempts. This experiment verified the bounded control flow
+and retry behavior, rather than the effectiveness of real-model repairs.
+
+The implementation includes structured agent responses, locally
+constructed unified diffs, deterministic patch validation, and optional
+Docker-based sandbox execution. The sandbox configuration provides
+resource limits and restrictions on networking, filesystem access, and
+container privileges. These mechanisms provide a controlled workflow
+for examining proposed changes before acceptance.
+
+Several limitations remain. The current evaluation does not establish
+general performance across independent security benchmarks. The
+planned C2, C3, and C3-taint context-ablation experiments and
+real-model repair-quality measurements have not yet been completed.
+The analysis capabilities are also limited by the supported languages
+and implemented detection rules. Consequently, the reported component
+results should be interpreted within their respective evaluation
+settings.
+
+Future work will include broader benchmark evaluation, completion of
+the context-ablation experiments, measurement of real-model repair
+quality, and expansion of language and vulnerability coverage.
+Further evaluation of sandbox execution and developer-facing workflows
+will also be necessary to assess the system in practical software
+development settings.

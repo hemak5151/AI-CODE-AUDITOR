@@ -2,7 +2,7 @@
 \label{sec:member3-methodology}
 
 \subsection{Overview}
-The Member~3 component implements the agentic code-repair stage of AI-Code-Auditor. It receives a finding and the associated source context from the upstream analysis pipeline, performs structured assessment and guideline checking, proposes a source-level correction, and validates the resulting patch before it can be accepted. The workflow is orchestrated as a directed state graph using LangGraph. Its execution can operate in static-validation mode or, when a Docker sandbox runner and command are supplied, in staged sandbox-validation mode.
+The agentic repair component implements the code-repair stage of AI-Code-Auditor. It receives a finding and the associated source context from the upstream analysis pipeline, performs structured assessment and guideline checking, proposes a source-level correction, and validates the resulting patch before it can be accepted. The workflow is orchestrated as a directed state graph using LangGraph. Its execution can operate in static-validation mode or, when a Docker sandbox runner and command are supplied, in staged sandbox-validation mode.
 
 \subsection{Agent Roles and Orchestration}
 The workflow comprises four cooperating agents:

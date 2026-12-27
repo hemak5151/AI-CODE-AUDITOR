@@ -16,15 +16,50 @@
 \geometry{margin=1in}
 
 \title{AI-Powered Code Refactoring and Security Compliance Auditor}
-\author{TODO: Add all authors and affiliations}
+
+\author{
+Hema K, Jeeval S, Kavisha Chauhan, and Noorein Sadaf\\[4pt]
+\small Department of CSE--AIML\\
+\small RNS Institute of Technology\\
+\small Bengaluru, Karnataka, India\\[4pt]
+\small
+\texttt{\{hemak24aiml, jeevals24aiml, kavishachauhan24aiml, nooreinsadaf24aiml\}@rnsit.ac.in}
+}
+
 \date{\today}
 
 \begin{document}
 
 \maketitle
 
+
 \begin{abstract}
-% TODO: Add abstract after evaluation results are finalized.
+Automated software security analysis can identify potentially
+vulnerable code, but translating findings into safe and verifiable
+corrections remains challenging. This paper presents AI-Code-Auditor,
+a security analysis and code-repair workflow combining static program
+analysis, retrieval-augmented security guidance, structured
+language-model agents, and deterministic patch validation. The
+repair workflow separates finding assessment, guideline checking,
+refactoring, and patch review, with optional execution in a
+restricted Docker sandbox and a bounded feedback-driven repair loop.
+
+The retrieval component was evaluated using 70 queries, achieving
+100\% Recall@3 and a mean reciprocal rank (MRR) of 0.9643.
+The agentic repair implementation was evaluated through automated
+regression tests, with 49 tests passing and two Docker-dependent
+tests deselected in the reported local run. A deterministic
+fake-provider experiment additionally verified repair-loop
+control flow across zero to three additional repair attempts.
+These results evaluate individual components and workflow
+behaviour; they do not establish end-to-end vulnerability
+detection accuracy or real-model repair effectiveness.
+
+The system provides a modular approach to combining security
+analysis, retrieved guidance, language-model-assisted repair,
+and independent validation. Broader benchmark evaluation,
+context ablation, and real-model repair-quality measurements
+remain important directions for future work.
 \end{abstract}
 
 \input{sections/introduction}

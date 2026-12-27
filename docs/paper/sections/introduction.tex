@@ -1,1 +1,67 @@
-% TODO: Content to be added by the assigned section owner.
+
+\section{Introduction}
+\label{sec:introduction}
+
+Software security vulnerabilities can arise from implementation
+mistakes such as unsafe input handling, insecure execution of commands,
+and improper management of sensitive information. Identifying these
+issues early in the development process is important because
+vulnerabilities that remain undetected can introduce security risks
+into deployed applications. Static application security testing
+(SAST) tools help developers identify potentially unsafe code through
+program analysis and predefined detection rules. However, rule-based
+analysis may not provide sufficient contextual guidance for every
+finding, and developers may still need to investigate and implement
+appropriate corrections.
+
+Large language models offer an additional approach to understanding
+source code and proposing code modifications. They can interpret
+surrounding code and generate candidate corrections, but generated
+changes cannot be assumed to be correct or secure. A proposed patch
+may be syntactically invalid, fail to apply, or fail to address the
+underlying security issue. Consequently, code generation should be
+combined with independent validation mechanisms rather than treated
+as sufficient evidence of a successful repair.
+
+This work presents AI-Code-Auditor, a security analysis and
+code-repair workflow that combines static program analysis,
+retrieval of security guidance, structured language-model agents,
+and deterministic patch validation. The system uses retrieved
+guideline context to support the assessment of security findings.
+Its agentic repair workflow separates finding assessment, guideline
+checking, patch generation, and patch review. Proposed source changes
+are converted into unified diffs locally and passed through
+deterministic validation before they can be accepted. When configured,
+the workflow can additionally execute validation commands in a
+restricted Docker sandbox.
+
+The repair workflow supports bounded feedback-driven retries. When
+patch validation, sandbox execution, or review fails, the resulting
+feedback can be provided to the refactoring stage for another
+attempt. The number of additional attempts is limited, preventing
+unbounded repair loops. The system also records model-call and
+repair-attempt information to support debugging and experimental
+analysis.
+
+The main contributions of this work are:
+\begin{enumerate}
+    \item A security analysis workflow that combines static
+    program analysis with retrieval of relevant security guidance.
+    \item A structured, multi-agent code-repair process that
+    separates assessment, guideline checking, refactoring, and
+    patch review.
+    \item A deterministic patch-validation mechanism and an
+    optional restricted Docker sandbox for examining proposed
+    source changes.
+    \item Component-level evaluations of security-guidance
+    retrieval and deterministic repair-loop behavior, with
+    explicit distinctions between retrieval performance,
+    control-flow validation, and real-model repair effectiveness.
+\end{enumerate}
+
+The remainder of this paper is organized as follows.
+Section~\ref{sec:related-work} reviews related research.
+The system architecture is presented next, followed by the
+agentic repair methodology. Section~\ref{sec:setup} describes
+the experimental setup. The results and limitations are then
+discussed before concluding the paper.
